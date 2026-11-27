@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pixel AI Motion Studio</title>
+</head>
+<style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #101116; color: #f5f5f7; font-family: Inter, Arial, sans-serif; }
+    #studio { min-height: 100vh; display: grid; grid-template-rows: auto 1fr; }
+    body > :not(#studio) { display: none !important; }
+    .topbar { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:16px 24px; border-bottom:1px solid #292a32; background:#17181f; }
+    .brand { font-size:18px; font-weight:700; letter-spacing:.3px; }
+    .brand span { color:#9d83ff; }
+    .top-actions, .mode-switch { display:flex; align-items:center; gap:10px; }
+    .workspace { display:grid; grid-template-columns:280px 1fr; min-height:0; }
+    .sidebar { padding:22px; background:#17181f; border-right:1px solid #292a32; }
+    .sidebar h2 { margin:0 0 18px; font-size:16px; }
+    .upload-box { display:block; padding:18px 12px; text-align:center; border:1px dashed #555765; border-radius:12px; color:#b9bac5; font-size:13px; cursor:pointer; }
+    .upload-box:hover { border-color:#9d83ff; color:white; }
+    .upload-box input { display:none; }
+    .tools { margin-top:26px; }
+    .control { margin:20px 0; }
+    .control-label { display:flex; justify-content:space-between; margin-bottom:9px; color:#d5d5dc; font-size:13px; }
+    .control select { width:100%; padding:10px; border:1px solid #393a47; border-radius:8px; background:#292a34; color:#f5f5f7; }
+    #backgroundStatus { display:block; min-height:16px; margin-top:8px; color:#aaaab5; font-size:12px; }
+    input[type=range] { width:100%; accent-color:#9d83ff; }
+    button, .mode-button { border:0; border-radius:8px; padding:10px 14px; background:#292a34; color:#f5f5f7; font-size:13px; cursor:pointer; }
+    button:hover, .mode-button:hover { background:#393a47; }
+    button.primary, .mode-button.active { background:#775be8; }
+    button.primary:hover, .mode-button.active:hover { background:#886ff0; }
+    button:disabled { opacity:.45; cursor:not-allowed; }
+    .stage { display:flex; flex-direction:column; min-width:0; padding:20px; }
+    .stagebar { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:16px; }
+    .filename { color:#aaaab5; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .preview-area { position:relative; flex:1; min-height:380px; display:flex; align-items:center; justify-content:center; overflow:hidden; border:1px solid #292a32; border-radius:12px; background-color:#202128; background-image:linear-gradient(45deg,#282932 25%,transparent 25%),linear-gradient(-45deg,#282932 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#282932 75%),linear-gradient(-45deg,transparent 75%,#282932 75%); background-size:24px 24px; background-position:0 0,0 12px,12px -12px,-12px 0; }
+    #imageCanvas { display:none; max-width:100%; max-height:100%; object-fit:contain; }
+    #videoPreview { display:none; max-width:100%; max-height:100%; }
+    .empty-state { color:#a5a6b0; text-align:center; padding:24px; }
+    .empty-state strong { display:block; margin-bottom:8px; color:#f0f0f3; font-size:17px; }
+    .hint { margin-top:15px; color:#898a96; font-size:12px; line-height:1.5; }
+    @media (max-width:760px) { .workspace { grid-template-columns:1fr; } .sidebar { border-right:0; border-bottom:1px solid #292a32; } .stage { min-height:55vh; } .topbar { padding:14px; } }
+    .tup:hover {
+       box-shadow: inset 0 0 10px
+        rgba(198, 190, 190, 0.5);
+        transform: scale(1.05);
+        cursor: pointer;
+        
+    }
+</style>
+<body>
+<main id="studio">
+    <header class="topbar">
+        <div class="brand">Pixel<span>AI</span> Motion Studio</div>
+        <div class="top-actions">
+            <div class="mode-switch" aria-label="Editor mode">
+                <button class="mode-button active" id="imageMode">Photo</button>
+                <button class="mode-button" id="videoMode">Video</button>
+            </div>
+            <button class="primary" id="exportButton" disabled>Export</button>
+        </div>
+    </header>
+    <div class="workspace">
+        <aside class="sidebar">
+            <h2>Media & adjustments</h2>
+            <label class="upload-box">＋<br><br>Choose up to 4 photos or one video<br><small>JPG, PNG, WebP, MP4, WebM</small>
+                <input id="fileInput" type="file" accept="image/*,video/*" multiple>
+            </label>
+            <div class="tools">
+                <div class="control"><div class="control-label"><label for="brightness">Brightness</label><span id="brightnessValue">100%</span></div><input id="brightness" type="range" min="0" max="200" value="100"></div>
+                <div class="control"><div class="control-label"><label for="contrast">Contrast</label><span id="contrastValue">100%</span></div><input id="contrast" type="range" min="0" max="200" value="100"></div>
+                <div class="control"><div class="control-label"><label for="saturation">Saturation</label><span id="saturationValue">100%</span></div><input id="saturation" type="range" min="0" max="200" value="100"></div>
+                <div class="control"><div class="control-label"><label for="grayscale">Grayscale</label><span id="grayscaleValue">0%</span></div><input id="grayscale" type="range" min="0" max="100" value="0"></div>
+                <div class="control">
+                    <div class="control-label"><label for="backgroundTheme">Background theme</label></div>
+                    <select id="backgroundTheme">
+                        <option value="transparent">Transparent / checkerboard</option>
+                        <option value="white">Clean white</option>
+                        <option value="sky">Sky blue</option>
+                        <option value="sunset">Sunset gradient</option>
+                        <option value="mint">Soft mint</option>
+                    </select>
+                </div>
+                <div class="control">
+                    <button id="removeBackgroundButton">Remove background</button>
+                    <span id="backgroundStatus" aria-live="polite">Works best with a clear subject/background contrast.</span>
+                </div>
+                <button id="autoEnhanceButton" class="primary">AI Enhance</button>
+                <button id="rotateButton">↻ Rotate 90°</button>
+                <button id="resetButton">Reset adjustments</button>
+                <div class="control">
+                    <div class="control-label"><label for="videoMotion">Create video from photo</label></div>
+                    <select id="videoMotion">
+                        <option value="zoom-in">Slow zoom in</option>
+                        <option value="zoom-out">Slow zoom out</option>
+                        <option value="pan-left">Pan left</option>
+                        <option value="pan-right">Pan right</option>
+                    </select>
+                    <div class="control-label" style="margin-top:12px"><label for="videoDuration">Duration</label><span id="videoDurationValue">5 sec</span></div>
+                    <input id="videoDuration" type="range" min="3" max="25" value="5">
+                    <button id="generateVideoButton" class="primary" style="width:100%;margin-top:12px">Generate video</button>
+                    <span id="videoGenerationStatus" aria-live="polite" style="display:block;min-height:16px;margin-top:8px;color:#aaaab5;font-size:12px">Turn the current photo into an animated video.</span>
+                </div>
+            </div>
+            <p class="hint">AI Enhance analyzes your photo or current video frame and suggests balanced settings. Fine-tune the result, then export your edited photo or video.</p>
+        </aside>
+        <section class="stage">
+            <div class="stagebar"><span class="filename" id="filename">No media selected</span><button id="playButton" disabled>Play video</button></div>
+            <div class="preview-area" id="dropArea">
+                <div class="empty-state" id="emptyState"><strong>Your editing canvas</strong>Choose a photo or video to get started.</div>
+                <canvas id="imageCanvas"></canvas>
+                <video id="videoPreview" playsinline></video>
+            </div>
+        </section>
+    </div>
+</main>
+
+    <header class="rra"
+    style="
+        display: flex;
+        justify-content: center;
+        border-radius: 15px;
+        text-align: center;
+        margin-bottom: 11px;
+        color: rgb(255, 255, 255);
+        font-family: Cambria, Cochin,
+         Georgia, Times, 'Times New Roman', serif;
+        font-size: 450%;
+        padding: 30px;
+        background-color: rgb(2, 1, 3);"> WELCOME TO MY WEBSITE </header>   
+        
+<section class="aaa"
+    style="
+        display: flex;
+        justify-content: center;
+        margin-bottom: 11px;
+        color: rgb(255, 255, 255);
+        font-family: Cambria, Cochin, Georgia, Times, 'Times New Roman', serif;
+        font-size: 420%;
+        padding: 30px;
+        background-color: rgb(42, 43, 52);">TEXT TO AUDIO TRANSCRIPT</section>
+
+
+<section class="wwe" style="display:
+ flex; background-color: thistle; padding: 100px;">
+ <div class="upp"> <img src="utp.jpg" alt=" image"> 
+
+    <p class="vvu" style="
+        display: flex; color:
+         rgb(7, 7, 7);font-size: 100px; ">Lorem ipsum dolor sit, amet consectetur <br>
+     adipisicing elit. Repellat suscipit ipsa expedita <br>
+      facilis recusandae, distinctio obcaecati 
+     ea <br> reiciendis deleniti inventore, rem sed
+      id <br>labore iure sapiente voluptas nostrum quae ipsam?</p>
+</div>
+
+  <div class="auap" style="display: 
+  flex;text-align: right;
+   margin-bottom: 10px;
+   margin-top: 40px;
+   margin-left: 380px;">
+
+   <p class="vwv" style="display:
+    flex; color: black;
+    font-size: 100px;">
+
+    Lorem, ipsum dolor sit <br>
+    amet consectetur  <br> adipisicing
+    elit. Distinctio <br> officia
+    consequatur <br>delectus 
+    cumque tenetur <br>eveniet, 
+    earum vel, <br>recusandae animi <br>sit minima nam
+    <br>laborum fugiat magni. <br> Eum 
+    laboriosam  <br>
+    impedit possimus dolor.</p>
+
+  <img src="utp.jpg" alt="
+   image" style="display: flex;
+     height: 3000px;
+     width: 1500px;
+     padding: 100px;"> </div>
+
+
+</section>  
+  
+
+<div class="opc"
+    style="
+        display: flex;
+        justify-content: center;
+        text-align: center;
+        margin-bottom: 11px;
+        color: rgb(255, 255, 255);
+        font-family: Cambria, Cochin, Georgia, Times, 'Times New Roman', serif;
+        font-size: larger;
+        font-size: 100px;
+        padding: 15px;
+        background-color: rgb(188, 7, 7);">
+
+
+    <p>Lorem ipsum dolor, sit amet consectetur adipisicing elit. Aspernatur adipisci 
+        obcaecati ipsa tenetur illo distinctio modi deserunt id totam, fugit sit alias
+         iusto nisi porro, eveniet animi recusandae, nihil ducimus dicta quam libero sunt 
+         perferendis? Fuga, beatae natus earum quo, amet inventore hic quis minima dignissimos
+          facere possimus provident maiores blanditiis magni dolores sunt sint voluptate odit, 
+          animi praesentium! Quisquam fugit, a quae commodi sed odit quis cupiditate esse numquam
+           est accusamus voluptate laboriosam? Nostrum amet perspiciatis pariatur voluptatum quasi.</p>
+
+           <p> Lorem ipsum dolor sit, amet consectetur adipisicing elit. Architecto quae aperiam nisi
+             laborum unde maxime suscipit illo nesciunt nihil perferendis facere tempora iure atque nam 
+             quia amet quas, vitae quidem ab. Qui, in molestias tempore corrupti omnis veritatis eum,
+              eius doloremque commodi, amet ut maxime nobis iusto iure impedit deserunt quam numquam rem.
+               Nemo minima soluta sint ipsum itaque, repellat, veniam quod sapiente fugiat, ab aliquam illum.
+                Nisi excepturi impedit maiores, illum voluptatum adipisci. Minus reprehenderit sint aut pariatur
+                 saepe!</p>
+    </div>
+    <button class="tup" style="height: 270px;
+     width: 270px; background-color: rgb(10, 3, 3);
+      color:
+    rgb(255, 255, 255);
+    padding: 15px;
+      border-radius: 8px;
+      font-size: 300%; 
+      margin-left: 1800px;
+      ">Click Me</button>
+<script>
+(() => {
+    const $ = id => document.getElementById(id);
+    const fileInput = $('fileInput'), canvas = $('imageCanvas'), ctx = canvas.getContext('2d');
+    const video = $('videoPreview'), empty = $('emptyState');
+    const keys = ['brightness', 'contrast', 'saturation', 'grayscale'];
+    let image = null, images = [], foregroundImage = null, mediaUrls = [], currentType = '', rotation = 0, mode = 'image', recorder = null;
+    const filterString = () => `brightness(${$('brightness').value}%) contrast(${$('contrast').value}%) saturate(${$('saturation').value}%) grayscale(${$('grayscale').value}%)`;
+    function paintBackground(context, width, height) {
+        const theme = $('backgroundTheme').value;
+        if (theme === 'transparent') return;
+        context.save(); context.filter = 'none';
+        if (theme === 'sunset') {
+            const gradient = context.createLinearGradient(0, 0, width, height);
+            gradient.addColorStop(0, '#ffb36b'); gradient.addColorStop(1, '#a35be8'); context.fillStyle = gradient;
+        } else context.fillStyle = ({ white: '#ffffff', sky: '#8ecdf5', mint: '#b8ead4' })[theme] || '#ffffff';
+        context.fillRect(0, 0, width, height); context.restore();
+    }
+    function removeImageBackground() {
+        if (!image || currentType !== 'image') { $('backgroundStatus').textContent = 'Choose a photo first.'; return; }
+        const work = document.createElement('canvas');
+        work.width = image.naturalWidth; work.height = image.naturalHeight;
+        const workCtx = work.getContext('2d', { willReadFrequently: true });
+        workCtx.drawImage(image, 0, 0);
+        const frame = workCtx.getImageData(0, 0, work.width, work.height);
+        const { data } = frame, width = work.width, height = work.height;
+        const cornerPoints = [[0, 0], [width - 1, 0], [0, height - 1], [width - 1, height - 1]];
+        const background = [0, 0, 0];
+        cornerPoints.forEach(([x, y]) => { const i = (y * width + x) * 4; for (let c = 0; c < 3; c++) background[c] += data[i + c] / 4; });
+        const visited = new Uint8Array(width * height), queue = new Int32Array(width * height);
+        let head = 0, tail = 0;
+        const add = index => { if (!visited[index]) { visited[index] = 1; queue[tail++] = index; } };
+        cornerPoints.forEach(([x, y]) => add(y * width + x));
+        const tolerance = 58;
+        while (head < tail) {
+            const pixel = queue[head++], offset = pixel * 4;
+            const dr = data[offset] - background[0], dg = data[offset + 1] - background[1], db = data[offset + 2] - background[2];
+            if (dr * dr + dg * dg + db * db > tolerance * tolerance * 3) continue;
+            data[offset + 3] = 0;
+            const x = pixel % width, y = Math.floor(pixel / width);
+            if (x > 0) add(pixel - 1); if (x + 1 < width) add(pixel + 1);
+            if (y > 0) add(pixel - width); if (y + 1 < height) add(pixel + width);
+        }
+        workCtx.putImageData(frame, 0, 0); foregroundImage = work;
+        $('backgroundStatus').textContent = 'Background removed. Choose a theme to replace it.';
+        updatePreview();
+    }
+    function enhanceAutomatically() {
+        const source = currentType === 'image' ? image : currentType === 'video' && video.videoWidth ? video : null;
+        if (!source) return;
+        const width = currentType === 'image' ? source.naturalWidth : source.videoWidth;
+        const height = currentType === 'image' ? source.naturalHeight : source.videoHeight;
+        const scale = Math.min(1, 128 / Math.max(width, height));
+        const sample = document.createElement('canvas');
+        sample.width = Math.max(1, Math.round(width * scale));
+        sample.height = Math.max(1, Math.round(height * scale));
+        const sampleCtx = sample.getContext('2d', { willReadFrequently: true });
+        sampleCtx.drawImage(source, 0, 0, sample.width, sample.height);
+        const pixels = sampleCtx.getImageData(0, 0, sample.width, sample.height).data;
+        let brightness = 0, brightnessSquared = 0, count = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+            const luminance = 0.2126 * pixels[i] + 0.7152 * pixels[i + 1] + 0.0722 * pixels[i + 2];
+            brightness += luminance;
+            brightnessSquared += luminance * luminance;
+            count++;
+        }
+        const average = brightness / count;
+        const spread = Math.sqrt(Math.max(0, brightnessSquared / count - average * average));
+        $('brightness').value = Math.max(75, Math.min(135, Math.round(100 + (128 - average) * 0.45)));
+        $('contrast').value = Math.max(85, Math.min(125, Math.round(100 + (55 - spread) * 0.5)));
+        $('saturation').value = 110;
+        $('grayscale').value = 0;
+        updatePreview();
+    }
+    function drawImage() {
+        if (!image) return;
+        const sideways = rotation % 180 !== 0;
+        canvas.width = sideways ? image.naturalHeight : image.naturalWidth;
+        canvas.height = sideways ? image.naturalWidth : image.naturalHeight;
+        paintBackground(ctx, canvas.width, canvas.height);
+        ctx.save(); ctx.filter = filterString(); ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.rotate(rotation * Math.PI / 180); ctx.drawImage(foregroundImage || image, -image.naturalWidth / 2, -image.naturalHeight / 2); ctx.restore();
+    }
+    function updatePreview() {
+        keys.forEach(key => $(key + 'Value').textContent = $('' + key).value + '%');
+        if (currentType === 'image') drawImage();
+        if (currentType === 'video') { video.style.filter = filterString(); video.style.transform = `rotate(${rotation}deg)`; }
+    }
+    function setMode(next) {
+        mode = next;
+        $('imageMode').classList.toggle('active', mode === 'image');
+        $('videoMode').classList.toggle('active', mode === 'video');
+        canvas.style.display = currentType === 'image' && mode === 'image' ? 'block' : 'none';
+        video.style.display = currentType === 'video' && mode === 'video' ? 'block' : 'none';
+        $('playButton').style.display = mode === 'video' ? 'inline-block' : 'none';
+        if (currentType && currentType !== mode) empty.style.display = 'block';
+        else empty.style.display = currentType ? 'none' : 'block';
+    }
+    fileInput.addEventListener('change', () => {
+        const files = Array.from(fileInput.files); if (!files.length) return;
+        const hasVideo = files.some(file => file.type.startsWith('video/'));
+        if ((hasVideo && files.length !== 1) || (!hasVideo && files.length > 4) || files.some(file => !file.type.startsWith('image/') && !file.type.startsWith('video/'))) {
+            $('videoGenerationStatus').textContent = 'Choose up to 4 photos, or one video at a time.';
+            fileInput.value = ''; return;
+        }
+        mediaUrls.forEach(url => URL.revokeObjectURL(url));
+        mediaUrls = files.map(file => URL.createObjectURL(file));
+        currentType = hasVideo ? 'video' : 'image';
+        $('filename').textContent = files.length > 1 ? `${files.length} photos selected` : files[0].name;
+        $('exportButton').disabled = false;
+        if (currentType === 'image') {
+            image = null; images = []; foregroundImage = null;
+            $('backgroundStatus').textContent = 'Works best with a clear subject/background contrast.';
+            $('videoGenerationStatus').textContent = 'Loading photos…';
+            Promise.all(files.map((file, index) => new Promise((resolve, reject) => {
+                const photo = new Image();
+                photo.onload = () => resolve(photo);
+                photo.onerror = reject;
+                photo.src = mediaUrls[index];
+            }))).then(loadedImages => {
+                images = loadedImages; image = images[0];
+                setMode('image'); updatePreview();
+                $('videoGenerationStatus').textContent = `${images.length} photo${images.length === 1 ? '' : 's'} ready to use.`;
+            }).catch(() => { $('videoGenerationStatus').textContent = 'Could not load one or more photos.'; });
+            video.pause(); video.removeAttribute('src');
+        } else {
+            image = null; images = []; video.src = mediaUrls[0]; video.load(); setMode('video'); updatePreview();
+        }
+    });
+    keys.forEach(key => $(key).addEventListener('input', updatePreview));
+    $('imageMode').addEventListener('click', () => setMode('image'));
+    $('videoMode').addEventListener('click', () => setMode('video'));
+    $('autoEnhanceButton').addEventListener('click', enhanceAutomatically);
+    $('removeBackgroundButton').addEventListener('click', removeImageBackground);
+    $('backgroundTheme').addEventListener('change', updatePreview);
+    $('rotateButton').addEventListener('click', () => { rotation = (rotation + 90) % 360; updatePreview(); });
+    $('resetButton').addEventListener('click', () => { keys.forEach(key => $(key).value = key === 'grayscale' ? 0 : 100); rotation = 0; updatePreview(); });
+    $('videoDuration').addEventListener('input', () => { $('videoDurationValue').textContent = $('videoDuration').value + ' sec'; });
+    $('generateVideoButton').addEventListener('click', async () => {
+        const status = $('videoGenerationStatus'), button = $('generateVideoButton');
+        if (!image || currentType !== 'image') { status.textContent = 'Choose one or more photos first.'; return; }
+        if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) { status.textContent = 'Video generation is not supported by this browser.'; return; }
+        const output = document.createElement('canvas'), outputCtx = output.getContext('2d');
+        const photos = images.length ? images : [image];
+        const maxDimension = 1280, largestDimension = Math.max(...photos.map(photo => Math.max(photo.naturalWidth, photo.naturalHeight)));
+        const scale = Math.min(1, maxDimension / largestDimension);
+        output.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        output.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        const stream = output.captureStream(30), mimeType = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(type => MediaRecorder.isTypeSupported(type));
+        const chunks = [], duration = Number($('videoDuration').value) * 1000, motion = $('videoMotion').value;
+        let videoRecorder;
+        try {
+            videoRecorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+            videoRecorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+            videoRecorder.onstop = () => {
+                stream.getTracks().forEach(track => track.stop());
+                button.disabled = false;
+                if (!chunks.length) { status.textContent = 'Could not create the video. Try again.'; return; }
+                const url = URL.createObjectURL(new Blob(chunks, { type: videoRecorder.mimeType || 'video/webm' }));
+                const link = document.createElement('a'); link.href = url; link.download = 'animated-photo.webm'; link.click();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                status.textContent = 'Video created and downloaded.';
+            };
+            button.disabled = true;
+            status.textContent = 'Generating video…';
+            const startedAt = performance.now();
+            const renderFrame = now => {
+                const progress = Math.min(1, (now - startedAt) / duration);
+                const photoPosition = progress === 1 ? photos.length - 1 : progress * photos.length;
+                const photoIndex = Math.min(photos.length - 1, Math.floor(photoPosition));
+                const photoProgress = progress === 1 ? 1 : photoPosition - photoIndex;
+                const zoom = motion === 'zoom-in' ? 1 + photoProgress * 0.18 : motion === 'zoom-out' ? 1.18 - photoProgress * 0.18 : 1.08;
+                const pan = motion === 'pan-left' ? (0.5 - photoProgress) * output.width * 0.08 : motion === 'pan-right' ? (photoProgress - 0.5) * output.width * 0.08 : 0;
+                outputCtx.save(); outputCtx.clearRect(0, 0, output.width, output.height); paintBackground(outputCtx, output.width, output.height);
+                outputCtx.filter = filterString(); outputCtx.translate(output.width / 2 + pan, output.height / 2);
+                outputCtx.rotate(rotation * Math.PI / 180); outputCtx.scale(zoom, zoom);
+                const photo = photos[photoIndex];
+                const source = photoIndex === 0 && foregroundImage ? foregroundImage : photo;
+                const photoScale = Math.min(output.width / photo.naturalWidth, output.height / photo.naturalHeight);
+                const drawWidth = photo.naturalWidth * photoScale, drawHeight = photo.naturalHeight * photoScale;
+                outputCtx.drawImage(source, -drawWidth / 2, -drawHeight / 2, drawWidth, drawHeight); outputCtx.restore();
+                if (progress < 1) requestAnimationFrame(renderFrame); else videoRecorder.stop();
+            };
+            videoRecorder.start(); requestAnimationFrame(renderFrame);
+        } catch (error) {
+            stream.getTracks().forEach(track => track.stop()); button.disabled = false;
+            status.textContent = 'Video generation failed. Try another browser or photo.';
+        }
+    });
+    $('playButton').addEventListener('click', () => video.paused ? video.play() : video.pause());
+    video.addEventListener('play', () => $('playButton').textContent = 'Pause video');
+    video.addEventListener('pause', () => $('playButton').textContent = 'Play video');
+    $('exportButton').addEventListener('click', async () => {
+        if (currentType === 'image' && image) {
+            drawImage(); const a = document.createElement('a'); a.download = 'edited-image.png'; a.href = canvas.toDataURL('image/png'); a.click(); return;
+        }
+        if (currentType !== 'video' || !video.videoWidth || !window.MediaRecorder) { alert('Video export is not supported by this browser.'); return; }
+        const out = document.createElement('canvas'), outCtx = out.getContext('2d');
+        const sideways = rotation % 180 !== 0; out.width = sideways ? video.videoHeight : video.videoWidth; out.height = sideways ? video.videoWidth : video.videoHeight;
+        const stream = out.captureStream(30); recorder = new MediaRecorder(stream); const chunks = [];
+        recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+        recorder.onstop = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(chunks, {type:'video/webm'})); a.download = 'edited-video.webm'; a.click(); stream.getTracks().forEach(track => track.stop()); };
+        const render = () => { if (video.paused || video.ended) return; outCtx.save(); outCtx.clearRect(0,0,out.width,out.height); outCtx.filter = filterString(); outCtx.translate(out.width/2,out.height/2); outCtx.rotate(rotation*Math.PI/180); outCtx.drawImage(video,-video.videoWidth/2,-video.videoHeight/2); outCtx.restore(); requestAnimationFrame(render); };
+        video.currentTime = 0; await video.play(); recorder.start(); render(); video.onended = () => { if (recorder.state !== 'inactive') recorder.stop(); };
+        $('exportButton').disabled = true; recorder.onstop = e => { $('exportButton').disabled = false; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(chunks,{type:'video/webm'})); a.download='edited-video.webm'; a.click(); stream.getTracks().forEach(track=>track.stop()); };
+    });
+    $('dropArea').addEventListener('dragover', e => { e.preventDefault(); });
+    $('dropArea').addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.length) { fileInput.files = e.dataTransfer.files; fileInput.dispatchEvent(new Event('change')); } });
+    setMode('image');
+})();
+</script>
+</body>
+</html>
